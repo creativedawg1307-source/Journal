@@ -80,9 +80,9 @@ button:disabled{opacity:.4}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
 </style>
 <section class="setup glass hide" id="setup">
-  <h2>One-time setup</h2>
-  <p class="mute small">Download the speech model once (about 250 MB) on Wi-Fi. After that, everything works offline and nothing ever leaves this phone.</p>
-  <button class="pri" id="getModel">Download speech model</button>
+  <h2 id="setupTitle">Download the speech model</h2>
+  <p class="mute small" id="setupText"></p>
+  <button class="pri" id="getModel">Download</button>
   <div id="modelProg" class="hide"><div class="bar"><i id="modelBar"></i></div><div class="small mute" id="modelTxt"></div></div>
 </section>
 
@@ -142,11 +142,24 @@ button:disabled{opacity:.4}
 .meta{font-size:13px;color:var(--mute);margin-bottom:2px}
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}
 .empty{padding:30px 0;text-align:center}
+.lhead{display:flex;gap:10px;align-items:center}.lhead input{flex:1}
+.when{font:600 17px var(--display)}
+.snip{margin-top:4px;color:var(--ink);font-size:15px;line-height:1.5}
+.snip mark{background:#e95f0b40;color:var(--ink);border-radius:4px;padding:0 2px}
+.item{position:relative}
+.tick{position:absolute;right:2px;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;border:1.5px solid var(--mute)}
+.item.on .tick{background:var(--acc);border-color:var(--acc)}
+.item.on .tick::after{content:"";position:absolute;left:8px;top:4px;width:6px;height:11px;border:solid #140801;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.selecting .item{padding-right:40px}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;display:flex;gap:10px;align-items:center;padding:10px 12px 10px 18px;border-radius:999px;max-width:616px;margin:0 auto}
+.selbar span{flex:1;font-weight:600}
+.selbar .danger{background:#e95f0b;border-color:#e95f0b;color:#140801;font-weight:600}
 </style>
 <section class="list glass" aria-label="Past entries">
-  <input id="search" type="search" placeholder="Search your journal" autocomplete="off">
+  <div class="lhead"><input id="search" type="search" placeholder="Search a word to find it" autocomplete="off"><button id="selBtn">Select</button></div>
   <div id="entries"></div>
 </section>
+<div class="selbar glass hide" id="selbar"><span id="selCount">0 selected</span><button id="selCancel">Cancel</button><button class="danger" id="selDelete" disabled>Delete</button></div>
 </main>
 
 <style>
@@ -167,7 +180,7 @@ select{min-height:44px;border-radius:999px;border:1px solid var(--line);backgrou
 </style>
 <div class="sheet hide" id="view" role="dialog" aria-label="Journal entry">
 <main class="page">
-  <div class="top"><button class="ghost" id="back">‹ Back</button><button class="pri hide" id="saveText">Save changes</button></div>
+  <div class="top"><button class="ghost" id="back">‹ Back</button><div class="row"><button class="pri hide" id="saveText">Save changes</button><button class="ghost danger" id="delTop" aria-label="Delete this entry">Delete</button></div></div>
   <h2 id="vDate"></h2>
   <div class="meta mute" id="vMeta"></div>
   <div id="vStatus" class="work hide"><span class="dot"></span><div id="vStatusTxt"></div></div>
@@ -213,7 +226,7 @@ select{min-height:44px;border-radius:999px;border:1px solid var(--line);backgrou
     <h2>This phone</h2>
     <p class="small mute" id="stor">Checking storage…</p>
     <p class="small mute" id="modelState"></p>
-    <button id="getModel2">Download speech model again</button>
+    <button id="getModel2">Download the selected model again</button>
   </div>
 </main>
 </div>
@@ -258,7 +271,7 @@ async function save(e) { await put(e); const i = entries.findIndex((x) => x.id =
 
 /* ---------- language ---------- */
 let lang = LS.get('lang') || 'hindi';
-function setLang(l) { lang = l; LS.set('lang', l); $('#lHi').setAttribute('aria-pressed', l === 'hindi'); $('#lEn').setAttribute('aria-pressed', l === 'english'); }
+function setLang(l) { lang = l; LS.set('lang', l); $('#lHi').setAttribute('aria-pressed', l === 'hindi'); $('#lEn').setAttribute('aria-pressed', l === 'english'); if (window.showSetupReady) showSetup(); }
 $('#lHi').onclick = () => setLang('hindi'); $('#lEn').onclick = () => setLang('english');
 setLang(lang);
 function hero() { const d = new Date(); $('#dNum').textContent = pad(d.getDate()); $('#dDay').textContent = d.toLocaleDateString('en-IN', { weekday: 'long' }); $('#dMon').textContent = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }); }
@@ -272,51 +285,63 @@ async function awake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (recording || busy)) awake(true); });
 
-/* ---------- speech model (runs in a worker, on this phone) ---------- */
-let worker, modelState = 'idle', waiting = {};
-const files = {};
+/* ---------- speech models (run in a worker, on this phone) ---------- */
+const MODELS = {
+  hindi: { name: 'Hindi model', size: 'about 100 MB', note: 'It writes your Hindi as Hinglish in English letters.' },
+  english: { name: 'English model', size: 'about 250 MB', note: '' },
+};
+if (LS.get('modelReady') === '1' && !LS.get('ready_english')) LS.set('ready_english', '1');
+let worker, waiting = {}, files = {};
+const mstate = { hindi: 'idle', english: 'idle' };
+const isReady = (k) => mstate[k] === 'ready' || LS.get('ready_' + k) === '1';
 function getWorker() {
   if (worker) return worker;
   worker = new Worker('worker.js', { type: 'module' });
   worker.onmessage = (ev) => {
     const m = ev.data;
-    if (m.type === 'progress') onProgress(m.p);
-    else if (m.type === 'ready') { if (modelState !== 'ready') { modelState = 'ready'; LS.set('modelReady', '1'); showSetup(); } }
+    if (m.type === 'progress') onProgress(m.key, m.p);
+    else if (m.type === 'ready') { mstate[m.key] = 'ready'; LS.set('ready_' + m.key, '1'); showSetup(); }
     else if (m.type === 'done') { waiting[m.id]?.res(m.text); delete waiting[m.id]; }
     else if (m.type === 'error') {
+      if (m.key) mstate[m.key] = 'error';
       if (m.id && waiting[m.id]) { waiting[m.id].rej(new Error(m.msg)); delete waiting[m.id]; }
-      else { modelState = 'error'; showSetup(); toast('Model download failed: ' + m.msg + '. Check Wi-Fi and try again.', 7000); }
+      else toast((MODELS[m.key] ? MODELS[m.key].name : 'Model') + ' download failed: ' + m.msg + '. Check Wi-Fi, keep the app open, and try again.', 7000);
+      showSetup();
     }
   };
   worker.onerror = (e) => {
-    modelState = 'error'; worker = null; showSetup();
+    for (const k in mstate) if (mstate[k] === 'loading') mstate[k] = 'error';
+    worker = null; showSetup();
     for (const id in waiting) { waiting[id].rej(new Error('speech engine stopped')); delete waiting[id]; }
     toast('Speech engine could not start. Check internet for the first download, then try again. ' + (e.message || ''), 7000);
   };
   return worker;
 }
-function onProgress(p) {
-  if (p.status === 'progress' && p.file) { files[p.file] = { l: p.loaded || 0, t: p.total || 0 }; }
+function onProgress(key, p) {
+  if (!MODELS[key]) return;
+  if (p.status === 'progress' && p.file) files[p.file] = { l: p.loaded || 0, t: p.total || 0 };
   if (p.status === 'done' && p.file && files[p.file]) files[p.file].l = files[p.file].t;
   const v = Object.values(files); const L = v.reduce((a, f) => a + f.l, 0), T = v.reduce((a, f) => a + f.t, 0);
-  if (!T || modelState === 'ready') return;
-  modelState = 'loading';
+  if (!T || isReady(key)) return;
+  mstate[key] = 'loading';
   const pct = Math.min(100, Math.round(L / T * 100));
-  $('#modelProg').classList.remove('hide'); $('#modelBar').style.width = pct + '%';
-  $('#modelTxt').textContent = pct + '% · ' + Math.round(L / 1e6) + ' of ' + Math.round(T / 1e6) + ' MB';
-  if (busy) $('#workSub').textContent = 'Preparing speech model: ' + pct + '%';
+  if (key === lang) { $('#modelProg').classList.remove('hide'); $('#modelBar').style.width = pct + '%'; $('#modelTxt').textContent = pct + '% · ' + Math.round(L / 1e6) + ' of ' + Math.round(T / 1e6) + ' MB'; }
+  if (busy) $('#workSub').textContent = 'Downloading the ' + MODELS[key].name + ': ' + pct + '%';
 }
-function loadModel() { modelState = 'loading'; showSetup(); getWorker().postMessage({ type: 'load' }); }
+function loadModel(key) { files = {}; mstate[key] = 'loading'; showSetup(); getWorker().postMessage({ type: 'load', key }); }
 function showSetup() {
-  const ready = modelState === 'ready';
-  const known = LS.get('modelReady') === '1';
-  $('#setup').classList.toggle('hide', ready || (known && modelState !== 'error'));
-  $('#getModel').disabled = modelState === 'loading';
-  $('#getModel').textContent = modelState === 'loading' ? 'Downloading…' : modelState === 'error' ? 'Try again' : 'Download speech model';
-  $('#modelState').textContent = ready ? 'Speech model: ready, works offline.' : known ? 'Speech model: downloaded earlier, loads when needed.' : 'Speech model: not downloaded yet.';
+  const k = lang, M = MODELS[k], st = mstate[k];
+  $('#setup').classList.toggle('hide', isReady(k) && st !== 'error');
+  $('#setupTitle').textContent = 'Download the ' + M.name;
+  $('#setupText').textContent = 'One time, ' + M.size + ', on Wi-Fi. Keep this app open on screen until it finishes. ' + M.note + ' After that it works offline and nothing leaves this phone.';
+  $('#getModel').disabled = st === 'loading';
+  $('#getModel').textContent = st === 'loading' ? 'Downloading…' : st === 'error' ? 'Try again' : 'Download the ' + M.name;
+  if (st !== 'loading') $('#modelProg').classList.add('hide');
+  $('#modelState').textContent = ['hindi', 'english'].map((x) => MODELS[x].name + ': ' + (isReady(x) ? 'downloaded' : 'not downloaded')).join(' · ');
 }
-$('#getModel').onclick = loadModel;
-$('#getModel2').onclick = () => { LS.set('modelReady', ''); loadModel(); $('#settings').classList.add('hide'); };
+window.showSetupReady = true;
+$('#getModel').onclick = () => loadModel(lang);
+$('#getModel2').onclick = () => { LS.set('ready_' + lang, ''); loadModel(lang); $('#settings').classList.add('hide'); };
 
 /* ---------- audio → 16 kHz mono for Whisper ---------- */
 async function toPCM(blob) {
@@ -348,10 +373,10 @@ async function pump() {
   const started = Date.now();
   $('#work').classList.remove('hide');
   $('#workTxt').textContent = 'Writing ' + longDate(next.created).replace(/, \d{4}$/, '') + '…';
-  const rate = parseFloat(LS.get('rate') || '0');
+  const rate = parseFloat(LS.get('rate_' + next.lang) || '0');
   const tick = setInterval(() => {
     const el = (Date.now() - started) / 1000;
-    if (modelState === 'loading' && !LS.get('modelReady')) return;
+    if (!isReady(next.lang)) return;
     $('#workSub').textContent = fmtDur(el) + ' so far' + (rate && next.duration ? ' · about ' + Math.max(1, Math.round(next.duration * rate / 60)) + ' min total' : '') + '. Keep this app open.';
   }, 1000);
   try {
@@ -359,8 +384,8 @@ async function pump() {
     const { pcm, dur } = await toPCM(next.audio);
     if (!next.duration) next.duration = dur;
     const t0 = Date.now();
-    const text = await new Promise((res, rej) => { waiting[next.id] = { res, rej }; getWorker().postMessage({ type: 'run', id: next.id, lang: next.lang, audio: pcm }, [pcm.buffer]); });
-    if (modelState === 'ready' && dur > 20) LS.set('rate', String(((Date.now() - t0) / 1000) / dur));
+    const text = await new Promise((res, rej) => { waiting[next.id] = { res, rej }; getWorker().postMessage({ type: 'run', id: next.id, key: next.lang, audio: pcm }, [pcm.buffer]); });
+    if (dur > 20) LS.set('rate_' + next.lang, String(((Date.now() - t0) / 1000) / dur));
     next.text = paragraphs(text) || '(Nothing was heard in this recording.)';
     next.status = 'done'; next.error = '';
     await save(next);
@@ -450,24 +475,51 @@ function stats() {
   const c = entries.length;
   $('#stats').textContent = c ? c + (c === 1 ? ' entry' : ' entries') + (n > 1 ? ' · ' + n + '-day streak' : '') : 'No entries yet';
 }
+function snippet(text, q) {
+  const t = (text || '').replace(/\s+/g, ' '); const i = t.toLowerCase().indexOf(q); if (i < 0) return '';
+  const a = Math.max(0, i - 50), b = Math.min(t.length, i + q.length + 70);
+  return (a > 0 ? '…' : '') + esc(t.slice(a, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length, b)) + (b < t.length ? '…' : '');
+}
+let selecting = false; const picked = new Set();
 function render() {
   stats();
   const q = $('#search').value.trim().toLowerCase();
   const list = entries.filter((e) => !q || (e.text || '').toLowerCase().includes(q)).sort((a, b) => b.created - a.created);
-  if (!list.length) { $('#entries').innerHTML = '<p class="empty mute">' + (q ? 'No entries mention that.' : 'Your entries will appear here, newest first.') + '</p>'; return; }
+  $('.list').classList.toggle('selecting', selecting);
+  $('#selBtn').classList.toggle('hide', !entries.length && !selecting);
+  if (!list.length) { $('#entries').innerHTML = '<p class="empty mute">' + (q ? 'No entries mention that.' : 'Your entries will appear here, newest first.') + '</p>'; updateSel(); return; }
   let html = '', month = '';
   for (const e of list) {
     const d = new Date(e.created);
     const mo = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
     if (mo !== month) { month = mo; html += '<div class="month">' + esc(mo) + '</div>'; }
-    const prev = e.status === 'done' ? e.text : e.status === 'failed' ? 'Tap to try again.' : 'Will be written shortly…';
-    html += '<button class="item" data-id="' + esc(e.id) + '"><div class="day"><b>' + d.getDate() + '</b><span>' + esc(d.toLocaleDateString('en-IN', { weekday: 'short' })) + '</span></div>' +
-      '<div><div class="meta">' + esc(timeOf(e.created)) + ' · ' + fmtDur(e.duration) + ' · ' + (e.lang === 'hindi' ? 'हिंदी' : 'English') + statusTag(e) + '</div><div class="prev">' + esc(prev) + '</div></div></button>';
+    // privacy: no text shown in the list unless you search for a word
+    const snip = q ? '<div class="snip">' + snippet(e.text, q) + '</div>' : '';
+    html += '<button class="item' + (picked.has(e.id) ? ' on' : '') + '" data-id="' + esc(e.id) + '"><div class="day"><b>' + d.getDate() + '</b><span>' + esc(d.toLocaleDateString('en-IN', { weekday: 'short' })) + '</span></div>' +
+      '<div><div class="when">' + esc(timeOf(e.created)) + statusTag(e) + '</div><div class="meta">' + fmtDur(e.duration) + ' spoken · ' + (e.lang === 'hindi' ? 'Hindi' : 'English') + (e.audio ? '' : ' · text only') + '</div>' + snip + '</div>' +
+      (selecting ? '<span class="tick" aria-hidden="true"></span>' : '') + '</button>';
   }
   $('#entries').innerHTML = html;
+  updateSel();
 }
+function updateSel() {
+  $('#selbar').classList.toggle('hide', !selecting);
+  $('#selBtn').textContent = selecting ? 'Done' : 'Select';
+  $('#selCount').textContent = picked.size + ' selected';
+  $('#selDelete').disabled = !picked.size;
+}
+function setSelecting(on) { selecting = on; picked.clear(); render(); }
+$('#selBtn').onclick = () => setSelecting(!selecting);
+$('#selCancel').onclick = () => setSelecting(false);
+$('#selDelete').onclick = async () => {
+  const n = picked.size; if (!n) return;
+  if (!confirm('Delete ' + n + (n === 1 ? ' entry' : ' entries') + ', text and audio? This cannot be undone unless you have a backup.')) return;
+  for (const id of picked) await remove(id);
+  entries = entries.filter((x) => !picked.has(x.id));
+  setSelecting(false); toast('Deleted ' + n + (n === 1 ? ' entry.' : ' entries.'));
+};
 $('#search').oninput = render;
-$('#entries').onclick = (ev) => { const b = ev.target.closest('.item'); if (b) openEntry(b.dataset.id); };
+$('#entries').onclick = (ev) => { const b = ev.target.closest('.item'); if (!b) return; if (selecting) { const id = b.dataset.id; picked.has(id) ? picked.delete(id) : picked.add(id); b.classList.toggle('on'); updateSel(); } else openEntry(b.dataset.id); };
 
 /* ---------- entry page ---------- */
 let openId = null, audioURL = null;
@@ -498,6 +550,7 @@ $('#redo').onclick = async () => {
 };
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#vText').value); toast('Copied.'); } catch { $('#vText').select(); toast('Select all and copy.'); } };
 $('#dropAudio').onclick = async () => { const e = find(openId); if (!confirm('Delete the audio for this day? The written text stays.')) return; e.audio = null; await save(e); fillView(true); };
+$('#delTop').onclick = () => $('#delEntry').click();
 $('#delEntry').onclick = async () => { const e = find(openId); if (!confirm('Delete this whole entry, text and audio? This cannot be undone unless you have a backup.')) return; await remove(e.id); entries = entries.filter((x) => x.id !== e.id); closeEntry(); render(); };
 
 /* ---------- backup and restore ---------- */
@@ -577,7 +630,6 @@ async function start() {
     for (const e of entries) if (e.status === 'working') { e.status = 'pending'; await put(e); }
   } catch (err) { toast('Storage unavailable: ' + (err.message || err), 8000); }
   render(); showSetup();
-  if (LS.get('modelReady') !== '1') $('#setup').classList.remove('hide');
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   pump();

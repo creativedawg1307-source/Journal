@@ -1,6 +1,6 @@
 // Keeps the journal working offline. App files: network first, so updates arrive.
 // Libraries from the CDN: cached forever after the first load.
-const APP = 'journal-app-v3';
+const APP = 'journal-app-v4';
 const LIBS = 'journal-libs-v1';
 const SHELL = ['./', './index.html', './worker.js', './icon.png'];
 
