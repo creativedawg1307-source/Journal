@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Journal">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121016">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Journal</title>
+<style>
+/* VOICE: quiet, private, bedtime. IDEA: a pocket notebook you speak into.
+   PICTURE: the big record button and the dated pages. COLOUR: night plum-black, one warm coral accent.
+   TYPE: system serif for diary pages, system sans for controls. LAYOUT: one calm column. */
+:root{color-scheme:dark;--bg:#121016;--card:#1c1922;--line:#2e2936;--ink:#f1ecf4;--mute:#a49dad;--acc:#ff8a65;--ok:#8fd6a8;--warn:#ffcf70;
+--serif:ui-serif,"New York","Kohinoor Devanagari",Georgia,serif;--sans:system-ui,-apple-system,"Kohinoor Devanagari",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 var(--sans);overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:12px 18px 60px}
+h1,h2{font-family:var(--serif);font-weight:600;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1d1011;font-weight:600}
+button.ghost{background:none}
+button.danger{color:#ff8f8f}
+button:disabled{opacity:.45}
+.mute{color:var(--mute)}.small{font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="home">
+
+<style>
+header{display:flex;justify-content:space-between;align-items:flex-end;padding:10px 0 18px}
+header h1{font-size:34px}
+header p{margin:4px 0 0}
+</style>
+<header>
+  <div><h1>Journal</h1><p class="mute" id="today"></p></div>
+  <button class="ghost" id="openSettings" aria-label="Backup and settings">Backup</button>
+</header>
+
+<style>
+.setup{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:16px}
+.setup h2{font-size:20px;margin-bottom:6px}
+.setup p{margin:0 0 12px}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+</style>
+<section class="setup hide" id="setup">
+  <h2>One-time setup</h2>
+  <p class="mute small">Download the speech model once (about 250 MB) on Wi-Fi. After that, everything works offline and nothing ever leaves this phone.</p>
+  <button class="pri" id="getModel">Download speech model</button>
+  <div id="modelProg" class="hide"><div class="bar"><i id="modelBar"></i></div><div class="small mute" id="modelTxt"></div></div>
+</section>
+
+<style>
+.desk{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px 18px 18px;text-align:center}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;margin-bottom:22px}
+.lang button{border:0;border-radius:999px;min-height:38px;padding:0 18px;background:none;color:var(--mute)}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.mic{position:relative;width:148px;height:148px;margin:0 auto 14px}
+.halo{position:absolute;inset:0;border-radius:50%;background:var(--acc);opacity:.18;transform:scale(1);transition:transform .08s linear}
+#rec{position:absolute;inset:14px;border-radius:50%;border:0;background:var(--acc);color:#1d1011;font-weight:700;font-size:17px;box-shadow:0 10px 30px #ff8a6540}
+#rec.on{background:#ff5d5d}
+.clock{font:600 30px/1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.02em;min-height:34px}
+.desk .row{justify-content:center;margin-top:14px}
+.hint{margin:12px 0 0}
+</style>
+<section class="desk" aria-label="Record today's entry">
+  <div class="lang" role="group" aria-label="Language of this entry">
+    <button id="lHi" aria-pressed="false">हिंदी</button>
+    <button id="lEn" aria-pressed="false">English</button>
+  </div>
+  <div class="mic"><div class="halo" id="halo"></div><button id="rec">Record</button></div>
+  <div class="clock" id="clock">0:00</div>
+  <div class="row">
+    <button id="pause" class="hide">Pause</button>
+    <label class="small mute" id="importWrap"><button id="importBtn" type="button">Import a voice memo</button>
+      <input id="importFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="hide"></label>
+  </div>
+  <p class="hint small mute" id="hint">Tap Record, talk about your day, tap Stop. Keep the screen on while it records.</p>
+</section>
+
+<style>
+.work{display:flex;gap:12px;align-items:center;margin:16px 0 0;padding:14px 16px;border-radius:16px;background:#2a2230;border:1px solid #3d3346}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;max-width:min(92vw,520px);font-size:15px;z-index:50}
+</style>
+<div class="work hide" id="work" role="status"><span class="dot"></span><div><div id="workTxt">Writing your entry…</div><div class="small mute" id="workSub"></div></div></div>
+<div class="toast hide" id="toast" role="status"></div>
+
+<style>
+.list{margin-top:28px}
+.list input{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:16px}
+.month{font:600 13px/1 var(--sans);color:var(--mute);margin:24px 0 8px}
+.item{display:grid;grid-template-columns:52px 1fr;gap:14px;width:100%;text-align:left;padding:14px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;min-height:auto}
+.day{text-align:center;font-family:var(--serif)}
+.day b{display:block;font-size:28px;line-height:1}
+.day span{font:12px var(--sans);color:var(--mute)}
+.prev{font-family:var(--serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:13px;color:var(--mute);margin-bottom:2px}
+.tag{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}
+.empty{padding:30px 0;text-align:center}
+</style>
+<section class="list" aria-label="Past entries">
+  <input id="search" type="search" placeholder="Search your journal" autocomplete="off">
+  <div id="entries"></div>
+</section>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:20;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sheet main{padding-top:8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 14px;position:sticky;top:0;background:var(--bg);z-index:2}
+.page h2{font-size:clamp(30px,8vw,42px);margin:6px 0 6px;text-wrap:balance}
+.page .meta{font-size:14px;margin-bottom:18px}
+#vText{width:100%;min-height:50vh;background:none;border:0;border-top:1px solid var(--line);padding:18px 0;font:18px/1.75 var(--serif);resize:none;white-space:pre-wrap}
+audio{width:100%;margin:6px 0 14px}
+.tools{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
+.tools h3{font:600 14px var(--sans);color:var(--mute);margin:18px 0 8px}
+select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.card h2{font-size:22px;margin-bottom:6px}
+.card p{margin:0 0 12px}
+</style>
+<div class="sheet hide" id="view" role="dialog" aria-label="Journal entry">
+<main class="page">
+  <div class="top"><button class="ghost" id="back">‹ Back</button><button class="pri hide" id="saveText">Save changes</button></div>
+  <h2 id="vDate"></h2>
+  <div class="meta mute" id="vMeta"></div>
+  <div id="vStatus" class="work hide"><span class="dot"></span><div id="vStatusTxt"></div></div>
+  <textarea id="vText" spellcheck="false" aria-label="Entry text"></textarea>
+  <div class="tools">
+    <h3>Recording</h3>
+    <audio id="vAudio" controls preload="none"></audio>
+    <p class="small mute hide" id="noAudio">Audio removed. The text is kept.</p>
+    <div class="row">
+      <select id="vLang" aria-label="Language"><option value="hindi">हिंदी</option><option value="english">English</option></select>
+      <button id="redo">Transcribe again</button>
+    </div>
+    <h3>More</h3>
+    <div class="row">
+      <button id="copy">Copy text</button>
+      <button id="dropAudio">Delete audio only</button>
+      <button class="danger" id="delEntry">Delete entry</button>
+    </div>
+  </div>
+</main>
+</div>
+
+<div class="sheet hide" id="settings" role="dialog" aria-label="Backup and settings">
+<main>
+  <div class="top"><button class="ghost" id="closeSettings">‹ Back</button></div>
+  <div class="card">
+    <h2>Save a backup</h2>
+    <p class="small mute">Makes one .zip with every entry as readable text, plus a file that can restore the journal. Keep it on a pen drive or hard disk.</p>
+    <div class="row" style="margin-bottom:12px">
+      <select id="bMonth" aria-label="Which entries"></select>
+      <label class="row small"><input type="checkbox" id="bAudio" style="width:22px;height:22px"> Include audio</label>
+    </div>
+    <button class="pri" id="backup">Save backup</button>
+    <p class="small mute" id="bNote" style="margin-top:10px"></p>
+  </div>
+  <div class="card">
+    <h2>Restore</h2>
+    <p class="small mute">Pick a backup .zip made by this app. Entries already here are kept.</p>
+    <button id="restoreBtn">Choose backup file</button>
+    <input type="file" id="restoreFile" accept=".zip,application/zip" class="hide">
+  </div>
+  <div class="card">
+    <h2>This phone</h2>
+    <p class="small mute" id="stor">Checking storage…</p>
+    <p class="small mute" id="modelState"></p>
+    <button id="getModel2">Download speech model again</button>
+  </div>
+</main>
+</div>
+
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const dayKey = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const fmtDur = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60); };
+const longDate = (t) => new Date(t).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const timeOf = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+let toastT;
+function toast(msg, ms = 4000) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hide'), ms); }
+
+/* ---------- storage (IndexedDB, on this phone only) ---------- */
+let dbp;
+function db() {
+  return dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('journal', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('entries', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('entries', mode); const r = fn(t.objectStore('entries'));
+    t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+const put = (e) => tx('readwrite', (s) => s.put(e));
+const remove = (id) => tx('readwrite', (s) => s.delete(id));
+const getAll = () => tx('readonly', (s) => s.getAll());
+
+let entries = [];
+const find = (id) => entries.find((e) => e.id === id);
+async function save(e) { await put(e); const i = entries.findIndex((x) => x.id === e.id); if (i < 0) entries.push(e); else entries[i] = e; render(); if (openId === e.id) fillView(); }
+
+/* ---------- language ---------- */
+let lang = LS.get('lang') || 'hindi';
+function setLang(l) { lang = l; LS.set('lang', l); $('#lHi').setAttribute('aria-pressed', l === 'hindi'); $('#lEn').setAttribute('aria-pressed', l === 'english'); }
+$('#lHi').onclick = () => setLang('hindi'); $('#lEn').onclick = () => setLang('english');
+setLang(lang);
+$('#today').textContent = longDate(Date.now());
+
+/* ---------- keep screen awake while working ---------- */
+let wake = null;
+async function awake(on) {
+  try { if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.onrelease = () => { wake = null; }; } else if (!on && wake) { await wake.release(); wake = null; } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (recording || busy)) awake(true); });
+
+/* ---------- speech model (runs in a worker, on this phone) ---------- */
+let worker, modelState = 'idle', waiting = {};
+const files = {};
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker('worker.js', { type: 'module' });
+  worker.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === 'progress') onProgress(m.p);
+    else if (m.type === 'ready') { if (modelState !== 'ready') { modelState = 'ready'; LS.set('modelReady', '1'); showSetup(); } }
+    else if (m.type === 'done') { waiting[m.id]?.res(m.text); delete waiting[m.id]; }
+    else if (m.type === 'error') {
+      if (m.id && waiting[m.id]) { waiting[m.id].rej(new Error(m.msg)); delete waiting[m.id]; }
+      else { modelState = 'error'; showSetup(); toast('Model download failed: ' + m.msg + '. Check Wi-Fi and try again.', 7000); }
+    }
+  };
+  worker.onerror = (e) => {
+    modelState = 'error'; worker = null; showSetup();
+    for (const id in waiting) { waiting[id].rej(new Error('speech engine stopped')); delete waiting[id]; }
+    toast('Speech engine could not start. Check internet for the first download, then try again. ' + (e.message || ''), 7000);
+  };
+  return worker;
+}
+function onProgress(p) {
+  if (p.status === 'progress' && p.file) { files[p.file] = { l: p.loaded || 0, t: p.total || 0 }; }
+  if (p.status === 'done' && p.file && files[p.file]) files[p.file].l = files[p.file].t;
+  const v = Object.values(files); const L = v.reduce((a, f) => a + f.l, 0), T = v.reduce((a, f) => a + f.t, 0);
+  if (!T || modelState === 'ready') return;
+  modelState = 'loading';
+  const pct = Math.min(100, Math.round(L / T * 100));
+  $('#modelProg').classList.remove('hide'); $('#modelBar').style.width = pct + '%';
+  $('#modelTxt').textContent = pct + '% · ' + Math.round(L / 1e6) + ' of ' + Math.round(T / 1e6) + ' MB';
+  if (busy) $('#workSub').textContent = 'Preparing speech model: ' + pct + '%';
+}
+function loadModel() { modelState = 'loading'; showSetup(); getWorker().postMessage({ type: 'load' }); }
+function showSetup() {
+  const ready = modelState === 'ready';
+  const known = LS.get('modelReady') === '1';
+  $('#setup').classList.toggle('hide', ready || (known && modelState !== 'error'));
+  $('#getModel').disabled = modelState === 'loading';
+  $('#getModel').textContent = modelState === 'loading' ? 'Downloading…' : modelState === 'error' ? 'Try again' : 'Download speech model';
+  $('#modelState').textContent = ready ? 'Speech model: ready, works offline.' : known ? 'Speech model: downloaded earlier, loads when needed.' : 'Speech model: not downloaded yet.';
+}
+$('#getModel').onclick = loadModel;
+$('#getModel2').onclick = () => { LS.set('modelReady', ''); loadModel(); $('#settings').classList.add('hide'); };
+
+/* ---------- audio → 16 kHz mono for Whisper ---------- */
+async function toPCM(blob) {
+  const buf = await blob.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+  let audio;
+  try { audio = await new Promise((res, rej) => { const p = ac.decodeAudioData(buf, res, rej); if (p && p.catch) p.catch(rej); }); }
+  finally { try { ac.close(); } catch {} }
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+  const r = await off.startRendering();
+  return { pcm: r.getChannelData(0), dur: audio.duration };
+}
+
+/* ---------- turn Whisper's run-on text into diary paragraphs ---------- */
+function paragraphs(t) {
+  const s = (t || '').replace(/\s+/g, ' ').trim().match(/[^.!?।]+[.!?।]+["')\]]*|[^.!?।]+$/g) || [];
+  const out = []; for (let i = 0; i < s.length; i += 3) out.push(s.slice(i, i + 3).map((x) => x.trim()).join(' '));
+  return out.join('\n\n');
+}
+
+/* ---------- queue: one entry at a time ---------- */
+let busy = false;
+async function pump() {
+  if (busy) return;
+  const next = entries.filter((e) => e.status === 'pending' && e.audio).sort((a, b) => a.created - b.created)[0];
+  if (!next) { awake(recording); return; }
+  busy = true; awake(true);
+  const started = Date.now();
+  $('#work').classList.remove('hide');
+  $('#workTxt').textContent = 'Writing ' + longDate(next.created).replace(/, \d{4}$/, '') + '…';
+  const rate = parseFloat(LS.get('rate') || '0');
+  const tick = setInterval(() => {
+    const el = (Date.now() - started) / 1000;
+    if (modelState === 'loading' && !LS.get('modelReady')) return;
+    $('#workSub').textContent = fmtDur(el) + ' so far' + (rate && next.duration ? ' · about ' + Math.max(1, Math.round(next.duration * rate / 60)) + ' min total' : '') + '. Keep this app open.';
+  }, 1000);
+  try {
+    next.status = 'working'; await save(next);
+    const { pcm, dur } = await toPCM(next.audio);
+    if (!next.duration) next.duration = dur;
+    const t0 = Date.now();
+    const text = await new Promise((res, rej) => { waiting[next.id] = { res, rej }; getWorker().postMessage({ type: 'run', id: next.id, lang: next.lang, audio: pcm }, [pcm.buffer]); });
+    if (modelState === 'ready' && dur > 20) LS.set('rate', String(((Date.now() - t0) / 1000) / dur));
+    next.text = paragraphs(text) || '(Nothing was heard in this recording.)';
+    next.status = 'done'; next.error = '';
+    await save(next);
+    toast('Entry for ' + longDate(next.created) + ' is ready.');
+  } catch (err) {
+    next.status = 'failed'; next.error = String(err.message || err); await save(next);
+    toast('Could not transcribe: ' + next.error, 7000);
+  } finally {
+    clearInterval(tick); busy = false; $('#work').classList.add('hide'); $('#workSub').textContent = '';
+    pump();
+  }
+}
+
+async function addEntry(blob, created, duration) {
+  const e = { id: created.toString(36) + Math.random().toString(36).slice(2, 6), created, lang, status: 'pending', text: '', audio: blob, mime: blob.type || 'audio/mp4', duration: duration || 0 };
+  await save(e);
+  pump();
+}
+
+/* ---------- recorder ---------- */
+let rec, stream, chunks = [], recording = false, paused = false, startAt = 0, acc = 0, clockT, meterCtx, raf;
+function elapsed() { return acc + (paused ? 0 : (Date.now() - startAt) / 1000); }
+async function startRec() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast('This browser cannot record. Use "Import a voice memo" instead.', 6000); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { toast('Microphone is blocked. Allow it in Settings › Apps › Safari › Microphone, then try again.', 7000); return; }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
+  chunks = [];
+  rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  const created = Date.now();
+  rec.onstop = async () => {
+    const dur = elapsed();
+    stream.getTracks().forEach((t) => t.stop()); stopMeter();
+    const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/mp4' });
+    resetRecUI();
+    if (dur < 2 || !blob.size) { toast('Too short, nothing saved.'); return; }
+    await addEntry(blob, created, dur);
+  };
+  rec.start(1000);
+  recording = true; paused = false; acc = 0; startAt = Date.now();
+  awake(true); startMeter();
+  $('#rec').textContent = 'Stop'; $('#rec').classList.add('on'); $('#pause').classList.remove('hide'); $('#importWrap').classList.add('hide');
+  $('#hint').textContent = 'Recording. Keep the screen on and this app open.';
+  clockT = setInterval(() => { $('#clock').textContent = fmtDur(elapsed()); }, 250);
+}
+function resetRecUI() {
+  recording = false; paused = false; clearInterval(clockT);
+  $('#rec').textContent = 'Record'; $('#rec').classList.remove('on'); $('#pause').classList.add('hide'); $('#pause').textContent = 'Pause'; $('#importWrap').classList.remove('hide');
+  $('#clock').textContent = '0:00'; $('#hint').textContent = 'Tap Record, talk about your day, tap Stop. Keep the screen on while it records.';
+  awake(busy);
+}
+function startMeter() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; meterCtx = new AC();
+    const an = meterCtx.createAnalyser(); an.fftSize = 512; meterCtx.createMediaStreamSource(stream).connect(an);
+    const d = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128)); $('#halo').style.transform = 'scale(' + (1 + Math.min(m / 64, 1) * 0.35) + ')'; raf = requestAnimationFrame(loop); };
+    loop();
+  } catch {}
+}
+function stopMeter() { cancelAnimationFrame(raf); $('#halo').style.transform = 'scale(1)'; try { meterCtx && meterCtx.close(); } catch {} meterCtx = null; }
+$('#rec').onclick = () => { if (!recording) startRec(); else if (rec && rec.state !== 'inactive') rec.stop(); };
+$('#pause').onclick = () => {
+  if (!rec) return;
+  if (!paused) { rec.pause(); acc = elapsed(); paused = true; $('#pause').textContent = 'Resume'; $('#hint').textContent = 'Paused.'; }
+  else { rec.resume(); startAt = Date.now(); paused = false; $('#pause').textContent = 'Pause'; $('#hint').textContent = 'Recording. Keep the screen on and this app open.'; }
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const created = f.lastModified && f.lastModified < Date.now() ? f.lastModified : Date.now();
+  await addEntry(f.slice(0, f.size, f.type || 'audio/mp4'), created, 0);
+  toast('Imported. Dated ' + longDate(created) + '.');
+};
+
+/* ---------- list ---------- */
+function statusTag(e) {
+  if (e.status === 'done') return '';
+  const m = { pending: ['waiting', 'var(--mute)'], working: ['writing…', 'var(--warn)'], failed: ['failed', '#ff8f8f'] }[e.status] || ['', ''];
+  return '<span class="tag" style="color:' + m[1] + '">' + m[0] + '</span>';
+}
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+  const list = entries.filter((e) => !q || (e.text || '').toLowerCase().includes(q)).sort((a, b) => b.created - a.created);
+  if (!list.length) { $('#entries').innerHTML = '<p class="empty mute">' + (q ? 'No entries mention that.' : 'Your entries will appear here, newest first.') + '</p>'; return; }
+  let html = '', month = '';
+  for (const e of list) {
+    const d = new Date(e.created);
+    const mo = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    if (mo !== month) { month = mo; html += '<div class="month">' + esc(mo) + '</div>'; }
+    const prev = e.status === 'done' ? e.text : e.status === 'failed' ? 'Tap to try again.' : 'Will be written shortly…';
+    html += '<button class="item" data-id="' + esc(e.id) + '"><div class="day"><b>' + d.getDate() + '</b><span>' + esc(d.toLocaleDateString('en-IN', { weekday: 'short' })) + '</span></div>' +
+      '<div><div class="meta">' + esc(timeOf(e.created)) + ' · ' + fmtDur(e.duration) + ' · ' + (e.lang === 'hindi' ? 'हिंदी' : 'English') + statusTag(e) + '</div><div class="prev">' + esc(prev) + '</div></div></button>';
+  }
+  $('#entries').innerHTML = html;
+}
+$('#search').oninput = render;
+$('#entries').onclick = (ev) => { const b = ev.target.closest('.item'); if (b) openEntry(b.dataset.id); };
+
+/* ---------- entry page ---------- */
+let openId = null, audioURL = null;
+function openEntry(id) { openId = id; $('#view').classList.remove('hide'); $('#view').scrollTop = 0; fillView(true); }
+function fillView(fresh) {
+  const e = find(openId); if (!e) return closeEntry();
+  $('#vDate').textContent = longDate(e.created);
+  $('#vMeta').textContent = timeOf(e.created) + ' · ' + fmtDur(e.duration) + ' spoken · ' + (e.lang === 'hindi' ? 'Hindi' : 'English') + (e.edited ? ' · edited' : '');
+  const st = { pending: 'Waiting to be written…', working: 'Being written now. Keep the app open.', failed: 'Transcription failed: ' + (e.error || '') + ' Tap "Transcribe again".' }[e.status];
+  $('#vStatus').classList.toggle('hide', !st); $('#vStatusTxt').textContent = st || '';
+  if (fresh || !$('#saveText').offsetParent) { $('#vText').value = e.text || ''; $('#saveText').classList.add('hide'); }
+  $('#vText').readOnly = e.status !== 'done';
+  grow();
+  $('#vLang').value = e.lang;
+  if (fresh) { if (audioURL) URL.revokeObjectURL(audioURL); audioURL = e.audio ? URL.createObjectURL(e.audio) : null; $('#vAudio').src = audioURL || ''; }
+  $('#vAudio').classList.toggle('hide', !e.audio); $('#noAudio').classList.toggle('hide', !!e.audio);
+  $('#redo').disabled = !e.audio || e.status === 'working'; $('#dropAudio').disabled = !e.audio || e.status !== 'done';
+}
+function closeEntry() { openId = null; $('#view').classList.add('hide'); $('#vAudio').pause?.(); if (audioURL) { URL.revokeObjectURL(audioURL); audioURL = null; } }
+function grow() { const t = $('#vText'); t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight, 200) + 'px'; }
+$('#back').onclick = () => { if (!$('#saveText').classList.contains('hide') && !confirm('Leave without saving your changes?')) return; closeEntry(); };
+$('#vText').oninput = () => { grow(); $('#saveText').classList.remove('hide'); };
+$('#saveText').onclick = async () => { const e = find(openId); e.text = $('#vText').value; e.edited = true; $('#saveText').classList.add('hide'); await save(e); toast('Saved.'); };
+$('#redo').onclick = async () => {
+  const e = find(openId); if (!e.audio) return;
+  if (e.edited && !confirm('This replaces your edited text with a fresh transcription. Continue?')) return;
+  e.lang = $('#vLang').value; e.status = 'pending'; e.edited = false; await save(e); fillView(true); pump();
+};
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#vText').value); toast('Copied.'); } catch { $('#vText').select(); toast('Select all and copy.'); } };
+$('#dropAudio').onclick = async () => { const e = find(openId); if (!confirm('Delete the audio for this day? The written text stays.')) return; e.audio = null; await save(e); fillView(true); };
+$('#delEntry').onclick = async () => { const e = find(openId); if (!confirm('Delete this whole entry, text and audio? This cannot be undone unless you have a backup.')) return; await remove(e.id); entries = entries.filter((x) => x.id !== e.id); closeEntry(); render(); };
+
+/* ---------- backup and restore ---------- */
+function loadZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = () => res(window.JSZip); s.onerror = () => rej(new Error('Backup tool needs internet the first time.')); document.head.append(s); });
+}
+const extOf = (m) => /webm/.test(m) ? 'webm' : /mpeg|mp3/.test(m) ? 'mp3' : /wav/.test(m) ? 'wav' : 'm4a';
+const stamp = (t) => { const d = new Date(t); return dayKey(t) + '_' + pad(d.getHours()) + pad(d.getMinutes()); };
+function months() { const s = new Set(entries.map((e) => dayKey(e.created).slice(0, 7))); return [...s].sort().reverse(); }
+function openSettings() {
+  const sel = $('#bMonth'); const ms = months();
+  sel.innerHTML = '<option value="all">All entries</option>' + ms.map((m) => '<option value="' + m + '">' + esc(new Date(m + '-01T12:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })) + '</option>').join('');
+  $('#settings').classList.remove('hide'); updateNote(); showSetup();
+  if (navigator.storage?.estimate) navigator.storage.estimate().then((s) => { $('#stor').textContent = 'Using ' + Math.round((s.usage || 0) / 1e6) + ' MB on this phone (speech model included). ' + entries.length + (entries.length === 1 ? ' entry.' : ' entries.'); }).catch(() => {});
+  if (navigator.storage?.persisted) navigator.storage.persisted().then((p) => { if (!p) $('#stor').textContent += ' Tip: keep this app on your Home Screen so iPhone does not clear it.'; });
+}
+function pick() { const m = $('#bMonth').value; return entries.filter((e) => m === 'all' || dayKey(e.created).startsWith(m)).sort((a, b) => a.created - b.created); }
+function updateNote() {
+  const list = pick(); const mb = list.reduce((a, e) => a + (e.audio ? e.audio.size : 0), 0) / 1e6;
+  $('#bNote').textContent = list.length + (list.length === 1 ? ' entry' : ' entries') + ($('#bAudio').checked ? ', about ' + Math.ceil(mb) + ' MB with audio' + (mb > 300 ? '. That is large: back up one month at a time.' : '.') : ', text only (small).');
+}
+$('#bMonth').onchange = updateNote; $('#bAudio').onchange = updateNote;
+$('#openSettings').onclick = openSettings; $('#closeSettings').onclick = () => $('#settings').classList.add('hide');
+async function giveFile(blob, name) {
+  const f = new File([blob], name, { type: 'application/zip' });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+$('#backup').onclick = async () => {
+  const b = $('#backup'); b.disabled = true; b.textContent = 'Preparing…';
+  try {
+    const JSZip = await loadZip(); const zip = new JSZip(); const withAudio = $('#bAudio').checked; const list = pick();
+    let txt = 'My Journal\n\n';
+    const meta = [];
+    for (const e of list) {
+      txt += longDate(e.created) + ' · ' + timeOf(e.created) + ' · ' + (e.lang === 'hindi' ? 'Hindi' : 'English') + '\n\n' + (e.text || '(not transcribed)') + '\n\n────────\n\n';
+      const m = { id: e.id, created: e.created, lang: e.lang, text: e.text, status: e.status === 'done' ? 'done' : 'pending', duration: e.duration, edited: !!e.edited, mime: e.mime };
+      if (withAudio && e.audio) { m.audioFile = 'audio/' + stamp(e.created) + '_' + e.id + '.' + extOf(e.mime); zip.file(m.audioFile, e.audio); }
+      meta.push(m);
+    }
+    zip.file('journal.txt', txt);
+    zip.file('journal.json', JSON.stringify({ app: 'voice-journal', version: 1, exported: Date.now(), entries: meta }, null, 1));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    const sel = $('#bMonth').value;
+    await giveFile(blob, 'journal-' + (sel === 'all' ? 'all' : sel) + '-' + dayKey(Date.now()) + (withAudio ? '-audio' : '') + '.zip');
+    LS.set('lastBackup', String(Date.now()));
+  } catch (err) { toast('Backup failed: ' + (err.message || err), 7000); }
+  finally { b.disabled = false; b.textContent = 'Save backup'; }
+};
+$('#restoreBtn').onclick = () => $('#restoreFile').click();
+$('#restoreFile').onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try {
+    const JSZip = await loadZip(); const zip = await JSZip.loadAsync(f);
+    const j = JSON.parse(await zip.file('journal.json').async('string'));
+    let n = 0;
+    for (const m of j.entries || []) {
+      const old = find(m.id);
+      let audio = old?.audio || null;
+      if (!audio && m.audioFile && zip.file(m.audioFile)) audio = new Blob([await zip.file(m.audioFile).async('arraybuffer')], { type: m.mime || 'audio/mp4' });
+      if (old && old.text && !audio) continue;
+      await save({ ...m, ...(old || {}), text: old?.text || m.text, status: (old?.status === 'done' || m.status === 'done') ? 'done' : (audio ? 'pending' : 'failed'), audio });
+      n++;
+    }
+    toast('Restored ' + n + ' entries.'); pump();
+  } catch (err) { toast('That does not look like a journal backup. ' + (err.message || ''), 7000); }
+};
+
+/* ---------- start ---------- */
+async function start() {
+  try {
+    entries = await getAll();
+    for (const e of entries) if (e.status === 'working') { e.status = 'pending'; await put(e); }
+  } catch (err) { toast('Storage unavailable: ' + (err.message || err), 8000); }
+  render(); showSetup();
+  if (LS.get('modelReady') !== '1') $('#setup').classList.remove('hide');
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  pump();
+}
+start();
+}
+</script>
+</body>
+</html>
