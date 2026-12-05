@@ -1,6 +1,6 @@
 // Keeps the journal working offline. App files: network first, so updates arrive.
 // Libraries from the CDN: cached forever after the first load.
-const APP = 'journal-app-v1';
+const APP = 'journal-app-v3';
 const LIBS = 'journal-libs-v1';
 const SHELL = ['./', './index.html', './worker.js', './icon.png'];
 
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  if (u.host === 'cdn.jsdelivr.net' || u.host === 'cdnjs.cloudflare.com') {
+  if (u.host === 'cdn.jsdelivr.net' || u.host === 'cdnjs.cloudflare.com' || u.host === 'fonts.googleapis.com' || u.host === 'fonts.gstatic.com') {
     e.respondWith(
       caches.open(LIBS).then((c) => c.match(r).then((m) => m || fetch(r).then((res) => {
         if (res.ok) c.put(r, res.clone());
